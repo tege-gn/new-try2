@@ -1708,13 +1708,14 @@ async function startRenewal(productKey, productCode) {
     state.route = 'admin-dashboard';
   }
 
-  const map = {
+    const map = {
     home: renderHome,
     products: renderProducts,
     license: renderLicense,
     profile: renderProfile,
     'admin-dashboard': renderAdminDashboard,
     'admin-approvals': renderAdminApprovals,
+    'admin-tools': renderAdminTools,
     admin: renderAdminApprovals
   };
 
