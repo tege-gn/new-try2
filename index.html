@@ -152,6 +152,8 @@ checkIfRegistered();
     render();
     if (route === 'admin-approvals') loadPendingOrders();
     if (route === 'admin-dashboard') setTimeout(loadAdminDashboard, 150);
+    if (route === 'admin-tools') setTimeout(loadGithubDownloads, 100);
+
     return;
   }
 
@@ -177,9 +179,10 @@ checkIfRegistered();
   function bottomNav(active) {
   if (state.isAdmin) {
     const adminItems = [
-      { key: 'admin-dashboard', icon: '📊', label: 'Dashboard' },
-      { key: 'admin-approvals', icon: '✅', label: 'Approvals' },
-    ];
+  { key: 'admin-dashboard', icon: '📊', label: 'Dashboard' },
+  { key: 'admin-approvals', icon: '✅', label: 'Approvals' },
+  { key: 'admin-tools', icon: '🛠', label: 'Tools' },
+];
     return `
       <nav class="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-card border-t border-border flex z-40">
         ${adminItems.map(i => `
@@ -234,6 +237,122 @@ function renderAdminApprovals() {
 
     </main>
     ${bottomNav('admin-approvals')}`;
+}
+
+function renderAdminTools() {
+  return `
+    ${header('Admin Tools')}
+    <main class="px-4 pt-4 pb-28 space-y-5 fade-in">
+
+      <!-- License lookup for SMS -->
+      <div class="bg-card border border-border rounded-xl p-4 space-y-3">
+        <div class="font-semibold">Lookup License (for SMS)</div>
+        <p class="text-xs text-muted">
+          If user cannot renew in the app, enter Product Key to get keys and send via SMS.
+        </p>
+        <input type="text"
+          id="lookupKey"
+          placeholder="Product Key e.g. 178D4F76"
+          class="w-full bg-bg border border-border rounded-lg px-3 py-2.5 text-sm mono uppercase"
+          style="text-transform:uppercase"
+        />
+        <button onclick="runLicenseLookup()"
+          class="w-full py-2.5 rounded-lg bg-emerald-500 text-white text-sm font-semibold">
+          Lookup
+        </button>
+        <div id="lookupResult" class="text-sm text-muted"></div>
+      </div>
+
+      <!-- GitHub downloads -->
+      <div class="bg-card border border-border rounded-xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="font-semibold">APK Downloads (GitHub)</div>
+          <button onclick="loadGithubDownloads()" class="text-xs text-emerald-400">Refresh</button>
+        </div>
+        <div id="githubDownloads" class="text-sm text-muted">Loading...</div>
+      </div>
+
+    </main>
+    ${bottomNav('admin-tools')}`;
+}
+    async function runLicenseLookup() {
+  const input = document.getElementById('lookupKey');
+  const key = (input?.value || '').trim().toUpperCase();
+  const box = document.getElementById('lookupResult');
+  if (!key) {
+    box.innerHTML = '<span class="text-amber-400">Enter Product Key</span>';
+    return;
+  }
+
+  box.innerHTML = 'Searching...';
+  const res = await apiPost('lookupLicense', { productKey: key });
+
+  if (!res.success) {
+    box.innerHTML = `<span class="text-red-400">${res.message || 'Not found'}</span>`;
+    return;
+  }
+
+  box.innerHTML = res.data.map(row => {
+    const next = (Number(row.currentRenewal) || 0) + 1;
+    const keys = [
+      ['1', row.key1],
+      ['2', row.key2],
+      ['3', row.key3],
+      ['4', row.key4],
+      ['5', row.key5]
+    ].filter(k => k[1]);
+
+    return `
+      <div class="mt-3 p-3 bg-bg border border-border rounded-lg space-y-1">
+        <div class="text-slate-200 font-medium">${row.productCode || 'License'}</div>
+        <div class="text-xs">Phone: ${row.phone || '-'}</div>
+        <div class="text-xs">Chat: ${row.chatId || '-'}</div>
+        <div class="text-xs">Current renewal: ${row.currentRenewal || 0}</div>
+        <div class="text-xs text-emerald-400">Next key to send: Key ${next <= 5 ? next : '-'}</div>
+        <div class="mt-2 space-y-1">
+          ${keys.map(([n, val]) => `
+            <div class="flex justify-between items-center gap-2">
+              <span class="text-xs text-muted">Key ${n}</span>
+              <span class="mono text-xs truncate">${val}</span>
+              <button onclick="copyText('${val}')" class="text-xs text-emerald-400">Copy</button>
+            </div>
+          `).join('')}
+        </div>
+        ${row.phone ? `
+          <p class="text-xs text-muted mt-2">
+            SMS idea: Your license key is ${keys[Math.min(next, 5) - 1] ? keys[Math.min(next, 5) - 1][1] : ''}
+          </p>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+async function loadGithubDownloads() {
+  const box = document.getElementById('githubDownloads');
+  if (!box) return;
+  box.innerHTML = 'Loading...';
+
+  const res = await apiGet('getGithubDownloads');
+  if (!res.success) {
+    box.innerHTML = `<span class="text-red-400">${res.message || 'Failed'}</span>`;
+    return;
+  }
+
+  if (!res.data.length) {
+    box.innerHTML = 'No release files found';
+    return;
+  }
+
+  box.innerHTML = res.data.map(f => `
+    <div class="flex justify-between py-2 border-b border-border last:border-0">
+      <div class="min-w-0">
+        <div class="text-slate-200 truncate">${f.name}</div>
+        <div class="text-xs text-muted">${f.release}</div>
+      </div>
+      <div class="text-emerald-400 font-semibold text-sm ml-2">${f.downloads}</div>
+    </div>
+  `).join('');
 }
 
     
